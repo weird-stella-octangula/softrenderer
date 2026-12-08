@@ -5,6 +5,8 @@
 #include <string.h>
 
 #define LOG(x,y) printf("X:%d,Y:%d\n",x,y);
+#define MIN(x,y) (x > y) ? y : x
+#define MAX(x,y) (x > y) ? x : y
 
 typedef struct {
 	size_t width;
@@ -20,6 +22,11 @@ void g_destroyCanvas(Canvas*);
 void g_swapi(int*,int*);
 void g_line(Canvas*,int,int,int,int,uint8_t,uint8_t,uint8_t);
 void g_tri(Canvas*,int,int,int,int,int,int,uint8_t,uint8_t,uint8_t);
+
+	
+double g_signed_area(int,int,int,int,int,int);
+void g_bar_tri(Canvas*,int,int,int,int,int,int,uint8_t,uint8_t,uint8_t);
+void g_rain_tri(Canvas*,int,int,int,int,int,int,uint8_t,uint8_t,uint8_t,uint8_t,uint8_t,uint8_t,uint8_t,uint8_t,uint8_t);
 Canvas*
 g_createCanvas(int w,int h)
 {
@@ -38,7 +45,8 @@ void
 g_pixel(Canvas* canvas,int x,int y,uint8_t r,uint8_t g,uint8_t b)
 {
 	if (y < 0 || x < 0) return;
-	if (y > canvas->height || x > canvas->width) return;
+	if (y >= canvas->height || x >= canvas->width) return;
+
 	canvas->buffer[y*canvas->width+x] = (r<<16) | (g<<8) | (b);
 }
 void
@@ -89,13 +97,9 @@ g_tri(Canvas* canvas,int x1,int y1,
 	
 	int total_height = y3-y1;
 	int total_width = x3-x1;
-	LOG(x1,y1);
-	LOG(x2,y2);
-	LOG(x3,y3);
 	if (y1 != y2) {
 		int segment_width = x2 - x1;
 		int segment_height = y2 - y1;
-		LOG(segment_width,segment_height);
 		for (int y=0;y <= segment_height;y++) {
 			int xFirst = (total_width*y)/total_height;
 			int xSecond = (segment_width*y)/segment_height;
@@ -143,6 +147,60 @@ g_line(Canvas* canvas,int x1,int y1,int x2,int y2,uint8_t r,uint8_t g,uint8_t b)
 		for (int y = y1;y <= y2;y++) {
 			g_pixel(canvas,(int)x,y,r,g,b);
 			x += inv_a;
+		}
+	}
+}
+
+double
+g_signed_area(int x1,int y1,int x2,int y2,int x3,int y3)
+{
+	return 0.5*(x1*(y2-y3) + x2*(y3-y1) + x3*(y1-y2));
+}
+void
+g_bar_tri(Canvas* canvas,int x1,int y1,
+			  int x2,int y2,
+			  int x3,int y3,
+			  uint8_t r,uint8_t g,uint8_t b)
+{
+	int minx = MIN(MIN(x1,x2),x3);
+	int miny = MIN(MIN(y1,y2),y3);
+	int maxx = MAX(MAX(x1,x2),x3);
+	int maxy = MAX(MAX(y1,y2),y3);
+	double total_area = g_signed_area(x1,y1,x2,y2,x3,y3);
+	for (int x=minx;x <= maxx;x++) {
+		for (int y=miny;y <= maxy;y++) {
+			double alpha = g_signed_area(x,y,x2,y2,x3,y3) / total_area;
+			double beta = g_signed_area(x,y,x3,y3,x1,y1) / total_area;
+			double gamma = g_signed_area(x,y,x1,y1,x2,y2) / total_area;
+			if (alpha < 0 || beta < 0 || gamma < 0) continue;
+			g_pixel(canvas,x,y,r,g,b);
+		}
+	}
+}
+
+void
+g_rain_tri(Canvas* canvas,int x1,int y1,
+			  int x2,int y2,
+			  int x3,int y3,
+			  uint8_t r1,uint8_t g1,uint8_t b1,
+			  uint8_t r2,uint8_t g2,uint8_t b2,
+			  uint8_t r3,uint8_t g3,uint8_t b3)
+{
+	int minx = MIN(MIN(x1,x2),x3);
+	int miny = MIN(MIN(y1,y2),y3);
+	int maxx = MAX(MAX(x1,x2),x3);
+	int maxy = MAX(MAX(y1,y2),y3);
+	double total_area = g_signed_area(x1,y1,x2,y2,x3,y3);
+	for (int x=minx;x <= maxx;x++) {
+		for (int y=miny;y <= maxy;y++) {
+			double alpha = g_signed_area(x,y,x2,y2,x3,y3) / total_area;
+			double beta = g_signed_area(x,y,x3,y3,x1,y1) / total_area;
+			double gamma = g_signed_area(x,y,x1,y1,x2,y2) / total_area;
+			int r = r1*alpha + r2*beta + r3*gamma;
+			int g = g1*alpha + g2*beta + g3*gamma;
+			int b = b1*alpha + b2*beta + b3*gamma;
+			if (alpha < 0 || beta < 0 || gamma < 0) continue;
+			g_pixel(canvas,x,y,r,g,b);
 		}
 	}
 }
